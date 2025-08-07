@@ -1,0 +1,584 @@
+{% extends "layout.html" %}
+
+{% block title %}Constructor de Formularios - Artemisa Forms{% endblock %}
+
+{% block content %}
+<div class="form-builder-container">
+    <div class="form-header-display">
+        <input type="text" id="form-title" class="form-title-display" placeholder="Título del formulario">
+        <textarea id="form-description" class="form-description-display" rows="2" placeholder="Descripción del formulario (opcional)"></textarea>
+        
+        <!-- Configuración del temporizador -->
+        <div class="timer-config-section">
+            <div class="timer-header">
+                <input type="checkbox" id="enable-timer" class="timer-checkbox">
+                <label for="enable-timer" class="timer-label">Habilitar temporizador</label>
+            </div>
+            <div id="timer-settings" class="timer-settings hidden">
+                <div class="timer-inputs">
+                    <div class="timer-input-group">
+                        <label class="timer-input-label">Minutos</label>
+                        <input type="number" id="timer-minutes" min="1" max="180" value="30" class="timer-input">
+                    </div>
+                    <div class="timer-input-group">
+                        <label class="timer-input-label">Segundos</label>
+                        <input type="number" id="timer-seconds" min="0" max="59" value="0" class="timer-input">
+                    </div>
+                </div>
+                <p class="timer-help-text">El formulario se enviará automáticamente cuando se agote el tiempo.</p>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Herramientas de pregunta -->
+    <div class="tools-section">
+        <h3 class="tools-title">Herramientas de pregunta</h3>
+        <div class="tools-grid">
+            <button id="add-text-input" class="tool-button">
+                <span class="tool-icon">Aa</span>
+                <span class="tool-text">Entrada de texto</span>
+            </button>
+            <button id="add-select-one" class="tool-button">
+                <span class="tool-icon">○</span>
+                <span class="tool-text">Opción múltiple</span>
+            </button>
+            <button id="add-checkboxes" class="tool-button">
+                <span class="tool-icon">☐</span>
+                <span class="tool-text">Casillas de verificación</span>
+            </button>
+            <button id="add-dropdown" class="tool-button">
+                <span class="tool-icon">▼</span>
+                <span class="tool-text">Lista desplegable</span>
+            </button>
+            <button id="add-image" class="tool-button">
+                <span class="tool-icon">📷</span>
+                <span class="tool-text">Imagen (ej: logo)</span>
+            </button>
+        </div>
+    </div>
+    
+    <div id="question-list" class="questions-container">
+        <!-- Las preguntas se añadirán aquí dinámicamente -->
+    </div>
+    
+    <div class="form-actions">
+        <button id="preview-button" class="btn btn-secondary">
+            <span class="material-icons">visibility</span>
+            Previsualizar
+        </button>
+        <button id="save-button" class="btn btn-primary">
+            <span class="material-icons">save</span>
+            Guardar formulario
+        </button>
+    </div>
+</div>
+
+<!-- Modal para la previsualización del formulario -->
+<div id="preview-modal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h2>Previsualización del formulario</h2>
+            <button id="close-modal-button" class="btn-icon">
+                <span class="material-icons">close</span>
+            </button>
+        </div>
+        <div id="preview-content" class="preview-content">
+            <!-- Contenido de la previsualización -->
+        </div>
+    </div>
+</div>
+
+<!-- Formulario oculto para guardar los datos -->
+<form id="save-form" action="/form/save" method="POST" class="hidden">
+    <input type="hidden" name="form_name_final" id="form_name_final">
+    <input type="hidden" name="form_description_final" id="form_description_final">
+    <input type="hidden" name="form_questions_json" id="form_questions_json">
+    <input type="hidden" name="form_timer_config" id="form_timer_config" value="{}">
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.14.0/Sortable.min.js"></script>
+<script>
+    const questionList = document.getElementById('question-list');
+    const formTitleInput = document.getElementById('form-title');
+    const formDescriptionInput = document.getElementById('form-description');
+    const saveButton = document.getElementById('save-button');
+    const previewButton = document.getElementById('preview-button');
+    const previewModal = document.getElementById('preview-modal');
+    const previewContent = document.getElementById('preview-content');
+    const closeModalButton = document.getElementById('close-modal-button');
+    const enableTimerCheckbox = document.getElementById('enable-timer');
+    const timerSettings = document.getElementById('timer-settings');
+    
+    let questions = [];
+
+    // Inicializar Sortable.js
+    new Sortable(questionList, {
+        handle: '.drag-handle',
+        animation: 150,
+        ghostClass: 'sortable-ghost',
+        onEnd: function (evt) {
+            const movedQuestion = questions.splice(evt.oldIndex, 1)[0];
+            questions.splice(evt.newIndex, 0, movedQuestion);
+        }
+    });
+
+    // Función para renderizar una pregunta
+    function renderQuestion(question, index) {
+        let optionsHtml = '';
+        if (question.options) {
+            question.options.forEach(option => {
+                optionsHtml += `
+                    <div class="option-item">
+                        <input type="text" value="${option}" placeholder="Opción" class="option-input">
+                        <button type="button" class="btn-icon remove-option-button">
+                            <span class="material-icons">close</span>
+                        </button>
+                    </div>
+                `;
+            });
+        }
+
+        let correctHtml = '';
+        if (question.type !== 'text_input' && question.type !== 'image') {
+            correctHtml = `
+                <div class="correct-answer-section">
+                    <label class="correct-answer-label">Respuesta correcta (opcional):</label>
+                    <p class="correct-answer-help">Selecciona la opción correcta haciendo clic en ella.</p>
+                    <div class="correct-answer-options">
+                        ${question.options.map(opt => `
+                            <div class="correct-option ${question.correct_answer === opt || (Array.isArray(question.correct_answer) && question.correct_answer.includes(opt)) ? 'selected' : ''}" data-option="${opt}">
+                                <span class="option-icon">${question.type === 'select_one' || question.type === 'dropdown' ? '○' : '☐'}</span>
+                                <span class="option-text">${opt}</span>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+        }
+
+        const questionHtml = `
+            <div class="question-card" data-index="${index}">
+                <div class="question-header">
+                    <div class="question-controls">
+                        <button type="button" class="btn-icon drag-handle">
+                            <span class="material-icons">drag_indicator</span>
+                        </button>
+                        <button type="button" class="btn-icon remove-question-button">
+                            <span class="material-icons">delete</span>
+                        </button>
+                    </div>
+                </div>
+                ${question.type === 'image' ?
+                `<div class="question-content">
+                    <input type="text" value="${question.title}" placeholder="Título de la imagen (opcional)" class="question-title-input">
+                    <div class="image-upload-section">
+                        <div class="image-upload-area" id="image-upload-${index}">
+                            <input type="file" id="image-file-${index}" class="image-file-input" accept="image/*" style="display: none;">
+                            <div class="image-upload-placeholder">
+                                <span class="material-icons">cloud_upload</span>
+                                <span>Haz clic para cargar una imagen</span>
+                                <span class="image-upload-hint">o arrastra y suelta aquí</span>
+                            </div>
+                            <img id="image-preview-${index}" class="image-preview" style="display: none;">
+                        </div>
+                        <div class="image-upload-actions">
+                            <button type="button" class="btn btn-secondary-small" onclick="document.getElementById('image-file-${index}').click()">
+                                <span class="material-icons">upload</span>
+                                Seleccionar imagen
+                            </button>
+                            <button type="button" class="btn btn-secondary-small remove-image-btn" data-index="${index}" style="display: none;">
+                                <span class="material-icons">delete</span>
+                                Eliminar imagen
+                            </button>
+                        </div>
+                    </div>
+                </div>`
+                :
+                `<div class="question-content">
+                    <input type="text" value="${question.label}" placeholder="Escribe la pregunta aquí..." class="question-label-input">
+                    <div class="options-container">
+                        ${optionsHtml}
+                    </div>
+                    <button type="button" class="add-option-button">
+                        <span class="material-icons">add</span>
+                        Añadir opción
+                    </button>
+                </div>
+                ${correctHtml}`
+                }
+            </div>
+        `;
+        return questionHtml;
+    }
+
+    // Función para actualizar las preguntas en el DOM
+    function updateQuestionList() {
+        questionList.innerHTML = '';
+        questions.forEach((q, index) => {
+            const questionElement = document.createElement('div');
+            questionElement.innerHTML = renderQuestion(q, index);
+            questionList.appendChild(questionElement.firstElementChild);
+        });
+        
+        // Configurar eventos de carga de imágenes después de renderizar
+        setupImageUploadEvents();
+    }
+    
+    // Función para configurar eventos de carga de imágenes
+    function setupImageUploadEvents() {
+        questions.forEach((question, index) => {
+            if (question.type === 'image') {
+                const fileInput = document.getElementById(`image-file-${index}`);
+                const uploadArea = document.getElementById(`image-upload-${index}`);
+                const preview = document.getElementById(`image-preview-${index}`);
+                const placeholder = uploadArea.querySelector('.image-upload-placeholder');
+                const removeBtn = document.querySelector(`[data-index="${index}"].remove-image-btn`);
+                
+                if (fileInput) {
+                    // Evento para seleccionar archivo
+                    fileInput.addEventListener('change', (e) => {
+                        const file = e.target.files[0];
+                        if (file) {
+                            handleImageUpload(file, index, preview, placeholder, removeBtn);
+                        }
+                    });
+                    
+                    // Evento para drag and drop
+                    uploadArea.addEventListener('dragover', (e) => {
+                        e.preventDefault();
+                        uploadArea.classList.add('drag-over');
+                    });
+                    
+                    uploadArea.addEventListener('dragleave', (e) => {
+                        e.preventDefault();
+                        uploadArea.classList.remove('drag-over');
+                    });
+                    
+                    uploadArea.addEventListener('drop', (e) => {
+                        e.preventDefault();
+                        uploadArea.classList.remove('drag-over');
+                        const file = e.dataTransfer.files[0];
+                        if (file && file.type.startsWith('image/')) {
+                            fileInput.files = e.dataTransfer.files;
+                            handleImageUpload(file, index, preview, placeholder, removeBtn);
+                        }
+                    });
+                    
+                    // Evento para hacer clic en el área de carga
+                    uploadArea.addEventListener('click', () => {
+                        fileInput.click();
+                    });
+                }
+                
+                // Evento para eliminar imagen
+                if (removeBtn) {
+                    removeBtn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        removeImage(index, preview, placeholder, removeBtn, fileInput);
+                    });
+                }
+                
+                // Mostrar imagen existente si ya hay una
+                if (question.imageData) {
+                    showImagePreview(question.imageData, preview, placeholder, removeBtn);
+                }
+            }
+        });
+    }
+    
+    // Función para manejar la carga de imagen
+    function handleImageUpload(file, index, preview, placeholder, removeBtn) {
+        // Validar tipo de archivo
+        if (!file.type.startsWith('image/')) {
+            alert('Por favor selecciona un archivo de imagen válido.');
+            return;
+        }
+        
+        // Validar tamaño (máximo 20MB)
+        if (file.size > 20 * 1024 * 1024) {
+            alert('La imagen debe ser menor a 20MB.');
+            return;
+        }
+        
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            const imageData = e.target.result;
+            questions[index].imageData = imageData;
+            questions[index].imageName = file.name;
+            showImagePreview(imageData, preview, placeholder, removeBtn);
+        };
+        reader.readAsDataURL(file);
+    }
+    
+    // Función para mostrar la vista previa de la imagen
+    function showImagePreview(imageData, preview, placeholder, removeBtn) {
+        preview.src = imageData;
+        preview.style.display = 'block';
+        placeholder.style.display = 'none';
+        removeBtn.style.display = 'inline-flex';
+    }
+    
+    // Función para eliminar imagen
+    function removeImage(index, preview, placeholder, removeBtn, fileInput) {
+        questions[index].imageData = null;
+        questions[index].imageName = null;
+        preview.style.display = 'none';
+        placeholder.style.display = 'flex';
+        removeBtn.style.display = 'none';
+        fileInput.value = '';
+    }
+    
+    // Manejador de eventos para añadir preguntas
+    function addQuestion(type, label = '', options = []) {
+        const newQuestion = { type, label, options, correct_answer: null };
+        questions.push(newQuestion);
+        updateQuestionList();
+    }
+    
+    // Listeners para los botones de añadir pregunta
+    document.getElementById('add-text-input').addEventListener('click', () => addQuestion('text_input', 'Entrada de texto'));
+    document.getElementById('add-select-one').addEventListener('click', () => addQuestion('select_one', 'Opción múltiple', ['Opción 1']));
+    document.getElementById('add-checkboxes').addEventListener('click', () => addQuestion('checkboxes', 'Casillas de verificación', ['Opción 1']));
+    document.getElementById('add-dropdown').addEventListener('click', () => addQuestion('dropdown', 'Lista desplegable', ['Opción 1']));
+    document.getElementById('add-image').addEventListener('click', () => addQuestion('image', '', []));
+
+    // Manejador de eventos para acciones dentro de las preguntas (delegación)
+    questionList.addEventListener('click', (e) => {
+        const questionItem = e.target.closest('.question-card');
+        if (!questionItem) return;
+        const index = questionItem.dataset.index;
+
+        // Eliminar pregunta
+        if (e.target.closest('.remove-question-button')) {
+            questions.splice(index, 1);
+            updateQuestionList();
+        }
+
+        // Añadir opción
+        if (e.target.closest('.add-option-button')) {
+            const newOption = `Opción ${questions[index].options.length + 1}`;
+            questions[index].options.push(newOption);
+            if (questions[index].type === 'checkboxes' && questions[index].correct_answer === null) {
+                questions[index].correct_answer = [];
+            }
+            updateQuestionList();
+        }
+
+        // Eliminar opción
+        if (e.target.closest('.remove-option-button')) {
+            const optionElement = e.target.closest('.option-item');
+            const optionInput = optionElement.querySelector('.option-input');
+            const optionText = optionInput.value;
+            const optionIndex = questions[index].options.indexOf(optionText);
+            if (optionIndex > -1) {
+                questions[index].options.splice(optionIndex, 1);
+                if (questions[index].type === 'checkboxes') {
+                    const correctIndex = questions[index].correct_answer.indexOf(optionText);
+                    if (correctIndex > -1) {
+                        questions[index].correct_answer.splice(correctIndex, 1);
+                    }
+                } else if (questions[index].correct_answer === optionText) {
+                    questions[index].correct_answer = null;
+                }
+            }
+            updateQuestionList();
+        }
+
+        // Seleccionar respuesta correcta
+        if (e.target.closest('.correct-answer-options')) {
+            const optionElement = e.target.closest('[data-option]');
+            if (!optionElement) return;
+            const selectedOption = optionElement.dataset.option;
+            if (questions[index].type === 'checkboxes') {
+                if (questions[index].correct_answer === null) {
+                    questions[index].correct_answer = [];
+                }
+                const correctAnswers = questions[index].correct_answer;
+                const correctIndex = correctAnswers.indexOf(selectedOption);
+                if (correctIndex > -1) {
+                    correctAnswers.splice(correctIndex, 1);
+                } else {
+                    correctAnswers.push(selectedOption);
+                }
+            } else {
+                questions[index].correct_answer = questions[index].correct_answer === selectedOption ? null : selectedOption;
+            }
+            updateQuestionList();
+        }
+    });
+    
+    // Manejador de eventos para cambios en los inputs (delegación)
+    questionList.addEventListener('input', (e) => {
+        const questionItem = e.target.closest('.question-card');
+        if (!questionItem) return;
+        const index = questionItem.dataset.index;
+
+        // Actualizar el título de la pregunta
+        if (e.target.classList.contains('question-label-input')) {
+            questions[index].label = e.target.value;
+        }
+        // Actualizar el título de la imagen
+        if (e.target.classList.contains('question-title-input')) {
+            questions[index].title = e.target.value;
+        }
+
+        // Actualizar el texto de una opción
+        if (e.target.classList.contains('option-input')) {
+            const optionIndex = Array.from(questionItem.querySelectorAll('.option-input')).indexOf(e.target);
+            const oldOptionText = questions[index].options[optionIndex];
+            const newOptionText = e.target.value;
+
+            // Actualizar la respuesta correcta si se edita una opción
+            if (questions[index].type === 'checkboxes' && Array.isArray(questions[index].correct_answer)) {
+                const correctIndex = questions[index].correct_answer.indexOf(oldOptionText);
+                if (correctIndex > -1) {
+                    questions[index].correct_answer[correctIndex] = newOptionText;
+                }
+            } else if (questions[index].correct_answer === oldOptionText) {
+                questions[index].correct_answer = newOptionText;
+            }
+
+            questions[index].options[optionIndex] = newOptionText;
+            // No llamar updateQuestionList() aquí para evitar perder el foco del input
+        }
+    });
+
+    // Manejar la configuración del temporizador
+    enableTimerCheckbox.addEventListener('change', () => {
+        if (enableTimerCheckbox.checked) {
+            timerSettings.classList.remove('hidden');
+        } else {
+            timerSettings.classList.add('hidden');
+        }
+    });
+
+    // Lógica del botón de guardar
+    saveButton.addEventListener('click', () => {
+        const formName = formTitleInput.value;
+        const formDescription = formDescriptionInput.value;
+
+        if (!formName) {
+            alert('El título del formulario es obligatorio.');
+            return;
+        }
+
+        // Obtener configuración del temporizador
+        const timerEnabled = enableTimerCheckbox.checked;
+        const timerMinutes = parseInt(document.getElementById('timer-minutes').value) || 0;
+        const timerSeconds = parseInt(document.getElementById('timer-seconds').value) || 0;
+        
+        // Validar tiempo mínimo
+        if (timerEnabled && (timerMinutes === 0 && timerSeconds === 0)) {
+            alert('El temporizador debe tener al menos 1 segundo.');
+            return;
+        }
+
+        document.getElementById('form_name_final').value = formName;
+        document.getElementById('form_description_final').value = formDescription;
+        document.getElementById('form_questions_json').value = JSON.stringify(questions);
+        
+        // Agregar configuración del temporizador al formulario
+        const timerConfig = {
+            enabled: timerEnabled,
+            minutes: timerMinutes,
+            seconds: timerSeconds,
+            total_seconds: (timerMinutes * 60) + timerSeconds
+        };
+        
+        // Crear un campo oculto para el temporizador
+        let timerInput = document.getElementById('form_timer_config');
+        if (!timerInput) {
+            timerInput = document.createElement('input');
+            timerInput.type = 'hidden';
+            timerInput.id = 'form_timer_config';
+            document.getElementById('save-form').appendChild(timerInput);
+        }
+        timerInput.value = JSON.stringify(timerConfig);
+        
+        document.getElementById('save-form').submit();
+    });
+
+    // Lógica del botón de previsualizar
+    previewButton.addEventListener('click', () => {
+        const formName = formTitleInput.value;
+        const formDescription = formDescriptionInput.value;
+        let previewHtml = `
+            <div class="preview-form">
+                <h2 class="preview-title">${formName || 'Sin título'}</h2>
+                <p class="preview-description">${formDescription || 'Sin descripción'}</p>
+                <form class="preview-questions">
+        `;
+        
+        questions.forEach((q, index) => {
+            if (q.type === 'text_input') {
+                previewHtml += `
+                    <div class="preview-question">
+                        <label class="preview-question-label">${q.label}</label>
+                        <input type="text" class="preview-input" placeholder="Escribe tu respuesta aquí...">
+                    </div>
+                `;
+            } else if (q.type === 'select_one' || q.type === 'dropdown') {
+                previewHtml += `
+                    <div class="preview-question">
+                        <label class="preview-question-label">${q.label}</label>
+                        <div class="preview-options">
+                            ${q.options.map(opt => `
+                                <label class="preview-option">
+                                    <input type="radio" name="preview-question-${index}" value="${opt}">
+                                    <span class="preview-option-text">${opt}</span>
+                                </label>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+            } else if (q.type === 'checkboxes') {
+                previewHtml += `
+                    <div class="preview-question">
+                        <label class="preview-question-label">${q.label}</label>
+                        <div class="preview-options">
+                            ${q.options.map(opt => `
+                                <label class="preview-option">
+                                    <input type="checkbox" name="preview-question-${index}" value="${opt}">
+                                    <span class="preview-option-text">${opt}</span>
+                                </label>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+            } else if (q.type === 'image') {
+                 previewHtml += `
+                    <div class="preview-question">
+                        <h3 class="preview-image-title">${q.title || 'Imagen'}</h3>
+                        ${q.imageData ? 
+                            `<div class="preview-image-container">
+                                <img src="${q.imageData}" alt="${q.title || 'Imagen'}" class="preview-image">
+                            </div>` :
+                            `<div class="preview-image-placeholder">
+                                <span class="material-icons">image</span>
+                                <span>Sin imagen</span>
+                            </div>`
+                        }
+                    </div>
+                `;
+            }
+        });
+        
+        previewHtml += `</form></div>`;
+        previewContent.innerHTML = previewHtml;
+        previewModal.classList.remove('hidden');
+    });
+
+    // Lógica del modal
+    closeModalButton.addEventListener('click', () => {
+        previewModal.classList.add('hidden');
+    });
+
+    window.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') {
+            previewModal.classList.add('hidden');
+        }
+    });
+</script>
+{% endblock %}

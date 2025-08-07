@@ -1,0 +1,123 @@
+{% extends "layout.html" %}
+
+{% block title %}{{ form.name }} - Artemisa Forms{% endblock %}
+
+{% block content %}
+<div class="form-filler-container">
+    <div class="form-header">
+        <div class="form-header-content">
+            <h1 class="form-title">{{ form.name }}</h1>
+            <p class="form-description">{{ form.description or 'Sin descripción' }}</p>
+        </div>
+        {% if form.timer_config and form.timer_config.enabled %}
+        <div id="timer-container" class="timer-widget">
+            <div class="timer-label">Tiempo restante</div>
+            <div id="timer-display" class="timer-display">
+                {{ "%02d:%02d"|format(form.timer_config.minutes, form.timer_config.seconds) }}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+    
+    <form id="form-submit" action="{{ url_for('save_submission', form_id=form.id) }}" method="POST" class="form-content">
+        <div class="questions-fill-container">
+            {% for question in form.questions %}
+                {% set field_name = 'question_' ~ loop.index0 %}
+                <div class="question-fill-card">
+                    {% if question.type == 'text_input' %}
+                        <h3 class="question-title">{{ question.label }}</h3>
+                        <input type="text" name="{{ field_name }}" class="form-input" placeholder="Escribe tu respuesta aquí..." required>
+                    {% elif question.type == 'select_one' %}
+                        <h3 class="question-title">{{ question.label }}</h3>
+                        <div class="options-group">
+                            {% for option in question.options %}
+                                <label class="radio-option">
+                                    <input type="radio" name="{{ field_name }}" value="{{ option }}" required>
+                                    <span class="option-text">{{ option }}</span>
+                                </label>
+                            {% endfor %}
+                        </div>
+                    {% elif question.type == 'checkboxes' %}
+                        <h3 class="question-title">{{ question.label }}</h3>
+                        <div class="options-group">
+                            {% for option in question.options %}
+                                <label class="checkbox-option">
+                                    <input type="checkbox" name="{{ field_name }}[]" value="{{ option }}">
+                                    <span class="option-text">{{ option }}</span>
+                                </label>
+                            {% endfor %}
+                        </div>
+                    {% elif question.type == 'dropdown' %}
+                        <h3 class="question-title">{{ question.label }}</h3>
+                        <select name="{{ field_name }}" class="form-select" required>
+                            <option value="" disabled selected>Selecciona una opción</option>
+                            {% for option in question.options %}
+                                <option value="{{ option }}">{{ option }}</option>
+                            {% endfor %}
+                        </select>
+                    {% elif question.type == 'image' %}
+                        {% if question.title %}
+                            <h3 class="question-title">{{ question.title }}</h3>
+                        {% endif %}
+                        {% if question.image_url %}
+                            <img src="{{ question.image_url }}" alt="{{ question.title or 'Imagen' }}" class="question-image-preview-display-fill">
+                        {% else %}
+                            <img src="{{ url_for('static', filename='placeholder_image.png') }}" alt="{{ question.title or 'Imagen' }}" class="question-image-preview-display-fill">
+                        {% endif %}
+                    {% endif %}
+                </div>
+            {% endfor %}
+        </div>
+        
+        <button type="submit" class="submit-form-btn">
+            <span class="material-icons">send</span>
+            Enviar respuestas
+        </button>
+    </form>
+</div>
+
+{% if form.timer_config and form.timer_config.enabled %}
+<script>
+    // Configuración del temporizador
+    const timerConfig = {{ form.timer_config | tojson | safe }};
+    let timeLeft = timerConfig.total_seconds;
+    let timerInterval;
+    
+    function updateTimer() {
+        const minutes = Math.floor(timeLeft / 60);
+        const seconds = timeLeft % 60;
+        const display = document.getElementById('timer-display');
+        
+        if (display) {
+            display.textContent = `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+        }
+        
+        // Cambiar color cuando queden menos de 5 minutos
+        const timerContainer = document.getElementById('timer-container');
+        if (timeLeft <= 300 && timerContainer) { // 5 minutos = 300 segundos
+            timerContainer.classList.add('timer-warning');
+        }
+        
+        if (timeLeft <= 0) {
+            clearInterval(timerInterval);
+            // Enviar formulario automáticamente
+            document.getElementById('form-submit').submit();
+        }
+        
+        timeLeft--;
+    }
+    
+    // Iniciar temporizador
+    timerInterval = setInterval(updateTimer, 1000);
+    updateTimer(); // Llamar inmediatamente para mostrar el tiempo inicial
+    
+    // Pausar temporizador cuando la ventana no está activa (opcional)
+    document.addEventListener('visibilitychange', function() {
+        if (document.hidden) {
+            // Opcional: mostrar una advertencia cuando el usuario regrese
+            console.log('Formulario en segundo plano - el temporizador continúa');
+        }
+    });
+</script>
+{% endif %}
+{% endblock %}

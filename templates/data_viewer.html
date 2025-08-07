@@ -1,0 +1,176 @@
+{% extends "layout.html" %}
+
+{% block title %}Respuestas de {{ form.name }} - Artemisa Forms{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+{% endblock %}
+
+{% block content %}
+<div class="data-viewer-container">
+    <div class="data-viewer-header">
+        <div class="data-viewer-title">
+            <h1 class="section-title">{{ form.name }}</h1>
+            <p class="data-viewer-description">{{ form.description or 'Sin descripción' }}</p>
+        </div>
+        <div class="response-count-badge">
+            {{ processed_data[0].total_responses if processed_data and processed_data[0].total_responses is defined else 0 }} respuestas
+        </div>
+    </div>
+
+    <div class="responses-summary">
+        <div class="summary-card">
+            <h3>Total de respuestas</h3>
+            <div class="response-count">
+                {{ processed_data[0].total_responses if processed_data and processed_data[0].total_responses is defined else 0 }}
+            </div>
+        </div>
+        <div class="summary-card">
+            <h3>Preguntas</h3>
+            <div class="response-count">
+                {{ processed_data|length }}
+            </div>
+        </div>
+    </div>
+
+    <div class="question-responses-container">
+        {% for data in processed_data %}
+            <div class="response-question-card">
+                {% if data.type == 'text_input' %}
+                    <h3>{{ data.label }}</h3>
+                    {% if data.image_url %}
+                        <div class="image-display">
+                            <img src="{{ data.image_url }}" alt="{{ data.label }}" class="question-image-preview-display-fill">
+                        </div>
+                    {% endif %}
+                    <div class="text-responses-container">
+                        {% if data.answers %}
+                            {% for answer in data.answers %}
+                                <div class="text-response-item">
+                                    <p>{{ answer }}</p>
+                                </div>
+                            {% endfor %}
+                        {% else %}
+                            <p class="no-data-message">No hay respuestas de texto para esta pregunta.</p>
+                        {% endif %}
+                    </div>
+                {% elif data.type in ['select_one', 'checkboxes', 'dropdown'] %}
+                    <h3>{{ data.label }}</h3>
+                    {% if data.image_url %}
+                        <div class="image-display">
+                            <img src="{{ data.image_url }}" alt="{{ data.label }}" class="question-image-preview-display-fill">
+                        </div>
+                    {% endif %}
+                    {% if data.labels and data.values %}
+                        <div class="chart-area">
+                            <canvas id="chart-{{ loop.index0 }}"></canvas>
+                        </div>
+                        {% if data.correct_answer %}
+                            <div class="correct-answers-section">
+                                <p class="correct-answers-text">
+                                    <strong>Respuestas correctas:</strong> {{ data.correct_count }} de {{ data.total_responses }}
+                                </p>
+                                <p class="correct-answers-expected">
+                                    <strong>Respuesta(s) correcta(s):</strong> {{ data.correct_answer }}
+                                </p>
+                            </div>
+                        {% endif %}
+                        <div class="option-breakdown">
+                            <h4 class="breakdown-title">Resumen de respuestas:</h4>
+                            <ul>
+                                {% for i in range(data.labels|length) %}
+                                    <li>
+                                        <span class="option-label">{{ data.labels[i] }}</span>
+                                        <span class="option-count">{{ data.values[i] }} respuestas</span>
+                                    </li>
+                                {% endfor %}
+                            </ul>
+                        </div>
+                    {% else %}
+                        <p class="no-data-message">No hay datos disponibles para mostrar.</p>
+                    {% endif %}
+                {% elif data.type == 'image' %}
+                    <h3>{{ data.title or 'Imagen' }}</h3>
+                    <div class="image-display">
+                        {% if data.image_url %}
+                            <img src="{{ data.image_url }}" alt="{{ data.title or 'Imagen' }}" class="question-image-preview-display-fill">
+                        {% else %}
+                            <img src="{{ url_for('static', filename='placeholder_image.png') }}" alt="{{ data.title or 'Imagen' }}" class="question-image-preview-display-fill">
+                        {% endif %}
+                    </div>
+                {% else %}
+                    <h3>{{ data.label }}</h3>
+                    <p class="no-data-message">{{ data.info }}</p>
+                {% endif %}
+            </div>
+        {% endfor %}
+    </div>
+</div>
+
+<script>
+    // Configurar gráficos para las preguntas de opción múltiple
+    {% for data in processed_data %}
+        {% if data.type in ['select_one', 'checkboxes', 'dropdown'] and data.labels and data.values %}
+            const ctx{{ loop.index0 }} = document.getElementById('chart-{{ loop.index0 }}').getContext('2d');
+            new Chart(ctx{{ loop.index0 }}, {
+                type: '{{ "doughnut" if data.type == "select_one" else "bar" }}',
+                data: {
+                    labels: {{ data.labels | tojson | safe if data.labels and data.labels is not none and data.labels is not callable else '[]' }},
+                    datasets: [{
+                        data: {{ data.values | tojson | safe if data.values and data.values is not none and data.values is not callable else '[]' }},
+                        backgroundColor: [
+                            '#1a73e8',
+                            '#34a853',
+                            '#f29900',
+                            '#ea4335',
+                            '#9c27b0',
+                            '#00bcd4',
+                            '#ff9800',
+                            '#795548'
+                        ],
+                        borderWidth: 2,
+                        borderColor: '#ffffff'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: {
+                                font: {
+                                    family: 'Inter',
+                                    size: 12
+                                },
+                                color: '#5f6368'
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: {
+                                font: {
+                                    family: 'Inter',
+                                    size: 12
+                                },
+                                color: '#5f6368'
+                            }
+                        },
+                        x: {
+                            ticks: {
+                                font: {
+                                    family: 'Inter',
+                                    size: 12
+                                },
+                                color: '#5f6368'
+                            }
+                        }
+                    }
+                }
+            });
+        {% endif %}
+    {% endfor %}
+</script>
+{% endblock %}

@@ -1,0 +1,53 @@
+{% extends "layout.html" %}
+
+{% block title %}Dashboard - Artemisa Forms{% endblock %}
+
+{% block content %}
+<div class="dashboard-container">
+    <div class="dashboard-header">
+        <h1>Formularios Recientes</h1>
+        <a href="{{ url_for('form_builder_page') }}" class="create-form-btn">
+            <span class="material-icons">add</span>
+            Crear nuevo formulario
+        </a>
+    </div>
+    
+    <div class="form-list">
+        {% if forms %}
+            {% for form in forms %}
+                <div class="form-card">
+                    <h3>{{ form.name }}</h3>
+                    <p>{{ form.description or 'Sin descripción' }}</p>
+                    <div class="form-card-actions">
+                        <span class="text-secondary-small">
+                            Creado el {{ form.created_at.strftime('%d/%m/%Y %H:%M') }}
+                        </span>
+                        <div class="form-card-buttons">
+                            <a href="{{ url_for('view_form_responses', form_id=form.id) }}" class="view-responses-link">
+                                <span class="material-icons">analytics</span>
+                                {{ form.responses_count }} respuestas
+                            </a>
+                            <a href="{{ url_for('form_filler_page', form_id=form.id) }}" class="btn btn-primary">
+                                <span class="material-icons">edit</span>
+                                Responder
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            {% endfor %}
+        {% else %}
+            <div class="empty-state">
+                <div class="empty-state-icon">
+                    <span class="material-icons">description</span>
+                </div>
+                <h3 class="empty-state-title">No hay formularios creados</h3>
+                <p class="empty-state-description">¡Crea tu primer formulario para comenzar!</p>
+                <a href="{{ url_for('form_builder_page') }}" class="btn btn-primary">
+                    <span class="material-icons">add</span>
+                    Crear formulario
+                </a>
+            </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

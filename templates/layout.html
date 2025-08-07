@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Artemisa Forms{% endblock %}</title>
+    <!-- Incluye Material Icons de Google -->
+    <link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons">
+    <!-- Incluye la fuente Inter de Google Fonts -->
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap">
+    <!-- Tu archivo CSS principal -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <header class="app-header">
+        <div class="header-container">
+            <div class="logo">
+                <span class="material-icons">edit_note</span>
+                <a href="{{ url_for('dashboard') }}" class="logo-text">Artemisa Forms</a>
+            </div>
+            <nav class="main-nav">
+                <a href="{{ url_for('dashboard') }}" class="nav-link {% if request.path == url_for('dashboard') %}active{% endif %}">
+                    <span class="material-icons">home</span>
+                    Inicio
+                </a>
+                <a href="{{ url_for('form_builder_page') }}" class="nav-link {% if request.path == url_for('form_builder_page') %}active{% endif %}">
+                    <span class="material-icons">create</span>
+                    Crear Formulario
+                </a>
+            </nav>
+        </div>
+    </header>
+
+    <div class="content-wrapper">
+        <!-- Bloque para mostrar mensajes flash -->
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                <div class="flash-messages-container">
+                    {% for category, message in messages %}
+                        <div class="alert alert-{{ category }}">
+                            {{ message }}
+                        </div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        {% endwith %}
+
+        <main class="main-content">
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+
+    <!-- Scripts opcionales -->
+    {% block scripts %}{% endblock %}
+</body>
+</html>
